@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>WM 2026 Tippspiel</title>
+
+<!-- Firebase via REST API — keine externen Scripts, funktioniert überall -->
+<script>
+(function() {
+  const DB = "https://sbo-wm-tippspiel-default-rtdb.europe-west1.firebasedatabase.app";
+  const KEY = "AIzaSyBsCRetxgR4gAcQ_bA0jJ-FRcI3zXhjE4s";
+
+  // SET: write value to path
+  window._fbSet = function(path, val) {
+    return fetch(DB + "/" + path + ".json?auth=" + KEY, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(val)
+    }).then(r => r.json());
+  };
+
+  // GET: read once
+  window._fbGet = function(path) {
+    return fetch(DB + "/" + path + ".json?auth=" + KEY)
+      .then(r => r.json());
+  };
+
+  // ON: poll every 5 seconds (simulates realtime listener)
+  const _listeners = {};
+  window._fbOn = function(path, cb) {
+    // Call immediately
+    window._fbGet(path).then(val => cb(val)).catch(() => cb(null));
+    // Then poll
+    if (_listeners[path]) clearInterval(_listeners[path]);
+    _listeners[path] = setInterval(() => {
+      window._fbGet(path).then(val => cb(val)).catch(() => {});
+    }, 5000);
+  };
+
+  window._firebaseReady = true;
+})();
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Barlow:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+/* ── Reset & Variables ───────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:     #07111f;
+  --bg2:    #0b1929;
+  --card:   #0f2035;
+  --card2:  #142840;
+  --border: rgba(255,255,255,0.07);
+  --b2:     rgba(255,255,255,0.12);
+  --green:  #10b981;
+  --glow:   rgba(16,185,129,0.15);
+  --g2:     #065f46;
+  --g3:     #d1fae5;
+  --gold:   #f59e0b;
+  --gold2:  #78350f;
+  --gold3:  #fef3c7;
+  --silver: #94a3b8;
+  --bronze: #cd7c2f;
+  --red:    #ef4444;
+  --blue:   #3b82f6;
+  --purple: #8b5cf6;
+  --text:   #dde8f5;
+  --muted:  #4e6880;
+  --muted2: #7a9ab5;
+  --r: 14px; --r2: 9px; --r3: 6px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+html, body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Barlow', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+button, select, input { font-family: inherit; }
+input[type=number] { -moz-appearance: textfield; }
+input[type=number]::-webkit-outer-spin-button,
+input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+::-webkit-scrollbar { width: 3px; height: 3px; }
+::-webkit-scrollbar-thumb { background: var(--b2); border-radius: 2px; }
+
+/* ── Layout ─────────────────────────────────────────────────── */
+#app {
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* ── Header ─────────────────────────────────────────────────── */
+#header {
+  position: sticky; top: 0; z-index: 90;
+  background: linear-gradient(160deg, #0c2240 0%, #07111f 100%);
+  border-bottom: 1px solid rgba(16,185,129,0.18);
+  padding: 10px 16px 8px;
+  padding-top: calc(10px + env(safe-area-inset-top, 0px));
+}
+.hdr-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-ball { font-size: 26px; line-height: 1; }
+.logo-title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 21px; font-weight: 900; letter-spacing: 1px;
+  color: var(--green); line-height: 1;
+}
+.logo-sub { font-size: 10px; color: var(--muted2); letter-spacing: .4px; margin-top: 1px; }
+.hdr-right { display: flex; align-items: center; gap: 6px; }
+
+.user-pill {
+  display: flex; align-items: center; gap: 5px;
+  background: var(--card2); border: 1px solid var(--b2);
+  border-radius: 20px; padding: 5px 10px; cursor: pointer;
+}
+.user-pill span { font-size: 11px; color: var(--muted2); }
+#userSelect {
+  background: transparent; border: none; color: var(--text);
+  font-size: 13px; font-weight: 600; outline: none; cursor: pointer;
+  max-width: 90px;
+}
+#adminBtn {
+  background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.3);
+  color: var(--gold); border-radius: 20px; padding: 5px 11px;
+  font-size: 12px; font-weight: 600; cursor: pointer; letter-spacing: .3px;
+}
+#adminBadge {
+  display: none; background: var(--gold); color: var(--gold2);
+  border-radius: 20px; padding: 5px 11px; font-size: 11px;
+  font-weight: 700; cursor: pointer; letter-spacing: .3px;
+}
+.sync-bar {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 10px; color: var(--muted); margin-top: 5px;
+}
+.sync-dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--green); animation: pulse 2.5s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.25} }
+
+/* ── Bottom Nav ─────────────────────────────────────────────── */
+#bottomNav {
+  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: 100%; max-width: 480px; z-index: 90;
+  background: var(--bg2); border-top: 1px solid var(--b2);
+  display: flex;
+  padding-bottom: var(--safe-bottom);
+}
+.nav-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  gap: 2px; padding: 9px 4px 7px; border: none; background: none;
+  color: var(--muted); font-size: 9px; font-weight: 600; letter-spacing: .4px;
+  text-transform: uppercase; cursor: pointer; transition: color .15s;
+}
+.nav-btn svg { width: 19px; height: 19px; }
+.nav-btn.active { color: var(--green); }
+
+/* ── Main ───────────────────────────────────────────────────── */
+#main {
+  flex: 1; padding: 14px 14px 90px;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+
+/* ── Group Tabs ─────────────────────────────────────────────── */
+.gtabs {
+  display: flex; gap: 5px; overflow-x: auto; padding-bottom: 10px;
+  margin-bottom: 14px; scrollbar-width: none;
+}
+.gtabs::-webkit-scrollbar { display: none; }
+.gtab {
+  flex-shrink: 0; padding: 5px 11px; border-radius: 14px;
+  font-size: 12px; font-weight: 700; letter-spacing: .3px;
+  border: 1px solid var(--b2); background: var(--card);
+  color: var(--muted2); cursor: pointer; transition: all .15s;
+}
+.gtab.active { background: var(--g2); color: var(--g3); border-color: var(--green); }
+.gtab.ger { border-color: rgba(253,230,138,.3); }
+.gtab.ger.active { background: rgba(253,230,138,.12); color: #fde68a; border-color: #fde68a; }
+.gtab.ko { border-color: rgba(139,92,246,.25); }
+.gtab.ko.active { background: rgba(139,92,246,.14); color: #ddd6fe; border-color: var(--purple); }
+
+/* ── Section Header ─────────────────────────────────────────── */
+.sec { font-family: 'Barlow Condensed', sans-serif; font-size: 12px;
+  font-weight: 700; letter-spacing: 2px; color: var(--muted);
+  text-transform: uppercase; margin: 0 0 9px; }
+
+/* ── Progress ───────────────────────────────────────────────── */
+.prog-wrap { margin-bottom: 14px; }
+.prog-info { display: flex; justify-content: space-between;
+  font-size: 10px; color: var(--muted2); margin-bottom: 4px; }
+.pbar { height: 2px; background: var(--b2); border-radius: 2px; overflow: hidden; }
+.pbar-fill { height: 100%; background: var(--green);
+  border-radius: 2px; transition: width .5s ease; }
+
+/* ── Game Card ──────────────────────────────────────────────── */
+.gc {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--r); margin-bottom: 8px; overflow: hidden;
+  transition: border-color .2s; border-left: 3px solid transparent;
+}
+.gc.tipped { border-left-color: rgba(16,185,129,.4); }
+.gc.p3 { border-left-color: var(--gold); }
+.gc.p2 { border-left-color: var(--silver); }
+.gc.p1 { border-left-color: var(--bronze); }
+.gc.p0 { border-left-color: var(--red); }
+.gc-body {
+  display: grid; grid-template-columns: 1fr 96px 1fr;
+  align-items: center; gap: 6px; padding: 12px 12px 8px;
+}
+.team { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.t-flag { font-size: 20px; line-height: 1; }
+.t-name {
+  font-size: 11px; font-weight: 600; text-align: center;
+  line-height: 1.2; word-break: break-word; color: var(--text);
+}
+.t-name.ger { color: #fde68a; }
+.score-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.score-lbl { font-size: 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+.score-row { display: flex; align-items: center; gap: 5px; }
+.si {
+  width: 38px; height: 38px; text-align: center;
+  background: var(--glow); border: 1.5px solid rgba(16,185,129,.2);
+  color: var(--text); border-radius: var(--r2);
+  font-size: 17px; font-weight: 700; outline: none;
+  font-family: 'Barlow Condensed', sans-serif;
+  transition: border-color .15s, background .15s;
+}
+.si:focus { border-color: var(--green); background: rgba(16,185,129,.18); }
+.si.filled { border-color: rgba(16,185,129,.45); }
+.score-sep { font-size: 16px; font-weight: 700; color: var(--muted); }
+.res-row {
+  display: flex; align-items: center; gap: 4px;
+  font-size: 10px; color: var(--muted2);
+}
+.res-score { font-weight: 700; color: var(--text); font-size: 12px; }
+.pts-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 50%;
+  font-size: 10px; font-weight: 800;
+  font-family: 'Barlow Condensed', sans-serif;
+}
+.pts-chip.p3 { background: var(--gold); color: var(--gold2); }
+.pts-chip.p2 { background: var(--silver); color: #1e293b; }
+.pts-chip.p1 { background: var(--bronze); color: #fff; }
+.pts-chip.p0 { background: var(--red); color: #fff; }
+.gc-date {
+  padding: 4px 12px 9px; font-size: 9px; color: var(--muted);
+  display: flex; justify-content: space-between;
+}
+
+/* ── Leaderboard ────────────────────────────────────────────── */
+.lb-list { display: flex; flex-direction: column; gap: 7px; }
+.lb-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 13px 14px;
+  display: flex; align-items: center; gap: 12px;
+}
+.lb-card.me { border-color: rgba(16,185,129,.28); background: rgba(16,185,129,.04); }
+.lb-rank {
+  font-family: 'Barlow Condensed', sans-serif; font-size: 28px;
+  font-weight: 900; color: var(--muted); min-width: 34px; text-align: center; line-height: 1;
+}
+.lb-rank.r1 { color: var(--gold); }
+.lb-rank.r2 { color: var(--silver); }
+.lb-rank.r3 { color: var(--bronze); }
+.lb-info { flex: 1; min-width: 0; }
+.lb-name { font-size: 15px; font-weight: 600; }
+.lb-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.chip {
+  font-size: 10px; padding: 2px 6px; border-radius: 6px; font-weight: 600;
+}
+.cg { background: rgba(245,158,11,.14); color: var(--gold); }
+.cs { background: rgba(148,163,184,.14); color: var(--silver); }
+.cb { background: rgba(205,124,47,.14); color: var(--bronze); }
+.cr { background: rgba(239,68,68,.12); color: var(--red); }
+.ct { background: rgba(59,130,246,.11); color: var(--blue); }
+.lb-pts { text-align: right; }
+.lb-pts-n {
+  font-family: 'Barlow Condensed', sans-serif; font-size: 36px;
+  font-weight: 900; color: var(--green); line-height: 1;
+}
+.lb-pts-l { font-size: 9px; color: var(--muted); }
+
+/* ── All Tips ───────────────────────────────────────────────── */
+.ag {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--r); margin-bottom: 7px; overflow: hidden;
+}
+.ag-hdr {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 12px; background: rgba(0,0,0,.22); border-bottom: 1px solid var(--border);
+}
+.ag-match { font-size: 12px; font-weight: 600; }
+.ag-res { font-size: 11px; color: var(--green); font-weight: 600; }
+.ag-grid {
+  display: grid; grid-template-columns: repeat(4,1fr);
+  gap: 5px; padding: 9px 10px;
+}
+.tc {
+  background: var(--card2); border-radius: var(--r3);
+  padding: 6px 3px; text-align: center;
+}
+.tc-name { font-size: 9px; color: var(--muted2); margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-score { font-family: 'Barlow Condensed', sans-serif; font-size: 14px; font-weight: 700; }
+.tc-pts { font-size: 9px; font-weight: 700; margin-top: 1px; }
+.tc3{color:var(--gold)}.tc2{color:var(--silver)}.tc1{color:var(--bronze)}.tc0{color:var(--red)}.tcn{color:var(--muted)}
+
+/* ── Admin ──────────────────────────────────────────────────── */
+.admin-wrap { background: var(--card); border: 1px solid rgba(245,158,11,.22);
+  border-radius: var(--r); padding: 14px; margin-bottom: 10px; }
+.admin-title { font-family: 'Barlow Condensed', sans-serif; font-size: 17px;
+  font-weight: 800; color: var(--gold); margin-bottom: 2px; }
+.admin-sub { font-size: 11px; color: var(--muted2); margin-bottom: 12px; }
+.adm-game {
+  background: var(--card2); border: 1px solid var(--border);
+  border-radius: var(--r2); padding: 9px 11px; margin-bottom: 6px;
+}
+.adm-team-row {
+  display: flex; gap: 5px; margin-bottom: 7px;
+}
+.adm-team-input {
+  flex: 1; background: rgba(255,255,255,.06); border: 1px solid var(--b2);
+  color: var(--text); border-radius: var(--r3); padding: 5px 8px;
+  font-size: 11px; outline: none; font-family: 'Barlow', sans-serif;
+}
+.adm-team-input:focus { border-color: var(--gold); }
+.adm-score-row {
+  display: grid; grid-template-columns: 1fr 80px 1fr;
+  align-items: center; gap: 6px;
+}
+.adm-team { font-size: 11px; font-weight: 600; text-align: center; }
+.adm-inputs { display: flex; align-items: center; gap: 4px; justify-content: center; }
+.ai {
+  width: 36px; height: 34px; text-align: center;
+  background: rgba(245,158,11,.08); border: 1.5px solid rgba(245,158,11,.2);
+  color: var(--text); border-radius: var(--r3);
+  font-size: 16px; font-weight: 700; outline: none;
+  font-family: 'Barlow Condensed', sans-serif; transition: border-color .15s;
+}
+.ai:focus { border-color: var(--gold); }
+.ai.filled { border-color: rgba(245,158,11,.5); }
+.adm-sep { font-size: 13px; color: var(--muted); }
+.admin-note {
+  background: rgba(245,158,11,.07); border: 1px solid rgba(245,158,11,.18);
+  border-radius: var(--r2); padding: 10px 13px;
+  font-size: 11px; color: var(--gold); line-height: 1.5;
+}
+
+/* ── PIN Overlay ────────────────────────────────────────────── */
+#pinOverlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(7,17,31,.96); backdrop-filter: blur(10px);
+  z-index: 200; align-items: center; justify-content: center;
+}
+#pinOverlay.show { display: flex; }
+.pin-box {
+  background: var(--card); border: 1px solid rgba(245,158,11,.3);
+  border-radius: var(--r); padding: 28px 22px; width: 280px; text-align: center;
+}
+.pin-title {
+  font-family: 'Barlow Condensed', sans-serif; font-size: 22px;
+  font-weight: 900; color: var(--gold); margin-bottom: 5px;
+}
+.pin-sub { font-size: 12px; color: var(--muted2); margin-bottom: 18px; }
+#pinInput {
+  width: 100%; padding: 11px; text-align: center; letter-spacing: 8px;
+  background: var(--card2); border: 1.5px solid var(--b2);
+  color: var(--text); border-radius: var(--r2);
+  font-size: 22px; font-weight: 700; outline: none;
+  font-family: 'Barlow Condensed', sans-serif; margin-bottom: 10px;
+}
+#pinInput:focus { border-color: var(--gold); }
+#pinBtn {
+  width: 100%; padding: 11px; background: var(--gold); color: var(--gold2);
+  border: none; border-radius: var(--r2); font-size: 14px; font-weight: 700;
+  cursor: pointer; letter-spacing: .5px;
+}
+#pinErr { font-size: 11px; color: var(--red); margin-top: 7px; display: none; }
+#pinCancel {
+  font-size: 11px; color: var(--muted2); margin-top: 12px;
+  cursor: pointer; text-decoration: underline; display: block;
+}
+
+/* ── Toast ──────────────────────────────────────────────────── */
+#toast {
+  position: fixed; bottom: calc(75px + var(--safe-bottom)); left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  background: var(--g2); color: var(--g3); border: 1px solid var(--green);
+  border-radius: 20px; padding: 7px 16px; font-size: 12px; font-weight: 600;
+  z-index: 200; pointer-events: none; white-space: nowrap;
+  opacity: 0; transition: opacity .2s, transform .2s;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.gold { background: rgba(245,158,11,.2); color: var(--gold); border-color: var(--gold); }
+
+/* ── Rules & Info ───────────────────────────────────────────── */
+.rules-card { background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--r); overflow: hidden; margin-bottom: 12px; }
+.rule-row { display: flex; gap: 10px; padding: 10px 13px;
+  border-bottom: 1px solid var(--border); }
+.rule-row:last-child { border-bottom: none; }
+.rule-icon { font-size: 15px; flex-shrink: 0; line-height: 1.4; }
+.rule-lbl { font-size: 12px; font-weight: 600; margin-bottom: 1px; }
+.rule-desc { font-size: 11px; color: var(--muted2); line-height: 1.4; }
+.info-card { background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 0; overflow: hidden; margin-bottom: 12px; }
+.info-row { display: flex; justify-content: space-between;
+  padding: 9px 13px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.info-row:last-child { border-bottom: none; }
+.info-k { color: var(--muted2); font-weight: 500; }
+.info-v { color: var(--text); font-weight: 600; text-align: right; max-width: 55%; }
+.group-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.group-tile {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--r2); padding: 10px 11px;
+}
+.group-tile-hdr {
+  font-family: 'Barlow Condensed', sans-serif; font-size: 12px;
+  font-weight: 800; letter-spacing: 1.5px; color: var(--green);
+  margin-bottom: 6px;
+}
+.group-tile-hdr.ger { color: #fde68a; }
+.group-team { font-size: 11px; padding: 2px 0; display: flex; gap: 5px; align-items: center; }
+.group-team.me { color: #fde68a; font-weight: 700; }
+
+
+
+.cfg-step {
+  display: flex; gap: 10px; margin-bottom: 8px; font-size: 12px;
+}
+.cfg-step-n {
+  background: var(--green); color: #022c22; border-radius: 50%;
+  width: 20px; height: 20px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 800;
+}
+
+/* @media */
+@media (min-width: 520px) {
+  #app { border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+
+<!-- PIN Overlay -->
+<div id="pinOverlay">
+  <div class="pin-box">
+    <div class="pin-title">⚙️ Admin</div>
+    <div class="pin-sub">PIN eingeben</div>
+    <input id="pinInput" type="password" maxlength="6" placeholder="••••" autocomplete="off">
+    <button id="pinBtn">Anmelden</button>
+    <div id="pinErr">Falscher PIN</div>
+    <span id="pinCancel">Abbrechen</span>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Main App -->
+<div id="app">
+  <header id="header">
+    <div class="hdr-row">
+      <div class="logo">
+        <span class="logo-ball">⚽</span>
+        <div>
+          <div class="logo-title">WM 2026</div>
+          <div class="logo-sub">Tippspiel · USA · Kanada · Mexiko</div>
+        </div>
+      </div>
+      <div class="hdr-right">
+        <div class="user-pill">
+          <span>👤</span>
+          <select id="userSelect"></select>
+        </div>
+        <button id="adminBtn">Admin</button>
+        <div id="adminBadge">⚙️ Admin ✕</div>
+      </div>
+    </div>
+    <div class="sync-bar">
+      <div class="sync-dot"></div>
+      <span id="syncTime">Verbinde…</span>
+    </div>
+  </header>
+
+  <main id="main"></main>
+
+  <nav id="bottomNav">
+    <button class="nav-btn active" data-view="tippen" onclick="setView('tippen')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+      Tippen
+    </button>
+    <button class="nav-btn" data-view="rangliste" onclick="setView('rangliste')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      Rangliste
+    </button>
+    <button class="nav-btn" data-view="alle" onclick="setView('alle')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+      Alle Tipps
+    </button>
+    <button class="nav-btn" data-view="admin" onclick="setView('admin')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Admin
+    </button>
+    <button class="nav-btn" data-view="info" onclick="setView('info')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      Info
+    </button>
+  </nav>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  DATEN
+// ═══════════════════════════════════════════════════════════
+const PARTICIPANTS = ["Franziska","Ivana","Joe","Jutta","Marion","Sabrina","Steffi"];
+const ADMIN_PIN = "2026";
+
+const FLAGS = {
+  "Mexiko":"🇲🇽","Südafrika":"🇿🇦","Südkorea":"🇰🇷","Tschechien":"🇨🇿",
+  "Kanada":"🇨🇦","Bosnien-Herzegowina":"🇧🇦","Katar":"🇶🇦","Schweiz":"🇨🇭",
+  "Brasilien":"🇧🇷","Marokko":"🇲🇦","Haiti":"🇭🇹","Schottland":"🏴󠁧󠁢󠁳󠁣󠁴󠁿",
+  "USA":"🇺🇸","Paraguay":"🇵🇾","Australien":"🇦🇺","Türkei":"🇹🇷",
+  "Deutschland":"🇩🇪","Curaçao":"🇨🇼","Elfenbeinküste":"🇨🇮","Ecuador":"🇪🇨",
+  "Niederlande":"🇳🇱","Japan":"🇯🇵","Schweden":"🇸🇪","Tunesien":"🇹🇳",
+  "Belgien":"🇧🇪","Ägypten":"🇪🇬","Iran":"🇮🇷","Neuseeland":"🇳🇿",
+  "Spanien":"🇪🇸","Kap Verde":"🇨🇻","Saudi-Arabien":"🇸🇦","Uruguay":"🇺🇾",
+  "Frankreich":"🇫🇷","Senegal":"🇸🇳","Irak":"🇮🇶","Norwegen":"🇳🇴",
+  "Argentinien":"🇦🇷","Algerien":"🇩🇿","Österreich":"🇦🇹","Jordanien":"🇯🇴",
+  "Portugal":"🇵🇹","DR Kongo":"🇨🇩","Usbekistan":"🇺🇿","Kolumbien":"🇨🇴",
+  "England":"🏴󠁧󠁢󠁥󠁮󠁧󠁿","Kroatien":"🇭🇷","Ghana":"🇬🇭","Panama":"🇵🇦",
+};
+const fl = t => FLAGS[t] || "🏳️";
+
+const GROUPS_DATA = {
+  A:["Mexiko","Südafrika","Südkorea","Tschechien"],
+  B:["Kanada","Bosnien-Herzegowina","Katar","Schweiz"],
+  C:["Brasilien","Marokko","Haiti","Schottland"],
+  D:["USA","Paraguay","Australien","Türkei"],
+  E:["Deutschland","Curaçao","Elfenbeinküste","Ecuador"],
+  F:["Niederlande","Japan","Schweden","Tunesien"],
+  G:["Belgien","Ägypten","Iran","Neuseeland"],
+  H:["Spanien","Kap Verde","Saudi-Arabien","Uruguay"],
+  I:["Frankreich","Senegal","Irak","Norwegen"],
+  J:["Argentinien","Algerien","Österreich","Jordanien"],
+  K:["Portugal","DR Kongo","Usbekistan","Kolumbien"],
+  L:["England","Kroatien","Ghana","Panama"],
+};
+
+const GROUP_LABELS = {
+  A:"Gruppe A",B:"Gruppe B",C:"Gruppe C",D:"Gruppe D",
+  E:"Gruppe E 🇩🇪",F:"Gruppe F",G:"Gruppe G",H:"Gruppe H",
+  I:"Gruppe I",J:"Gruppe J",K:"Gruppe K",L:"Gruppe L",
+  S16:"Sechzehntelfinale",AF:"Achtelfinale",VF:"Viertelfinale",
+  HF:"Halbfinale",P3:"Spiel um Platz 3",FIN:"🏆 Finale"
+};
+
+const GRP_KEYS = ["A","B","C","D","E","F","G","H","I","J","K","L","S16","AF","VF","HF","P3","FIN"];
+const PHASE_KEYS = ["S16","AF","VF","HF","P3","FIN"];
+const IS_KO = g => PHASE_KEYS.includes(g);
+
+const GAMES = [
+  {id:1,d:"11.06.",g:"A",h:"Mexiko",a:"Südafrika"},
+  {id:2,d:"12.06.",g:"A",h:"Südkorea",a:"Tschechien"},
+  {id:3,d:"18.06.",g:"A",h:"Tschechien",a:"Südafrika"},
+  {id:4,d:"19.06.",g:"A",h:"Mexiko",a:"Südkorea"},
+  {id:5,d:"25.06.",g:"A",h:"Tschechien",a:"Mexiko"},
+  {id:6,d:"25.06.",g:"A",h:"Südafrika",a:"Südkorea"},
+  {id:7,d:"12.06.",g:"B",h:"Kanada",a:"Bosnien-Herzegowina"},
+  {id:8,d:"13.06.",g:"B",h:"Katar",a:"Schweiz"},
+  {id:9,d:"18.06.",g:"B",h:"Schweiz",a:"Bosnien-Herzegowina"},
+  {id:10,d:"19.06.",g:"B",h:"Kanada",a:"Katar"},
+  {id:11,d:"24.06.",g:"B",h:"Schweiz",a:"Kanada"},
+  {id:12,d:"24.06.",g:"B",h:"Bosnien-Herzegowina",a:"Katar"},
+  {id:13,d:"14.06.",g:"C",h:"Brasilien",a:"Marokko"},
+  {id:14,d:"14.06.",g:"C",h:"Haiti",a:"Schottland"},
+  {id:15,d:"20.06.",g:"C",h:"Schottland",a:"Marokko"},
+  {id:16,d:"20.06.",g:"C",h:"Brasilien",a:"Haiti"},
+  {id:17,d:"25.06.",g:"C",h:"Schottland",a:"Brasilien"},
+  {id:18,d:"25.06.",g:"C",h:"Marokko",a:"Haiti"},
+  {id:19,d:"13.06.",g:"D",h:"USA",a:"Paraguay"},
+  {id:20,d:"14.06.",g:"D",h:"Australien",a:"Türkei"},
+  {id:21,d:"19.06.",g:"D",h:"USA",a:"Australien"},
+  {id:22,d:"20.06.",g:"D",h:"Türkei",a:"Paraguay"},
+  {id:23,d:"26.06.",g:"D",h:"Türkei",a:"USA"},
+  {id:24,d:"26.06.",g:"D",h:"Paraguay",a:"Australien"},
+  {id:25,d:"14.06.",g:"E",h:"Deutschland",a:"Curaçao"},
+  {id:26,d:"15.06.",g:"E",h:"Elfenbeinküste",a:"Ecuador"},
+  {id:27,d:"20.06.",g:"E",h:"Deutschland",a:"Elfenbeinküste"},
+  {id:28,d:"21.06.",g:"E",h:"Ecuador",a:"Curaçao"},
+  {id:29,d:"25.06.",g:"E",h:"Ecuador",a:"Deutschland"},
+  {id:30,d:"25.06.",g:"E",h:"Curaçao",a:"Elfenbeinküste"},
+  {id:31,d:"14.06.",g:"F",h:"Niederlande",a:"Japan"},
+  {id:32,d:"15.06.",g:"F",h:"Schweden",a:"Tunesien"},
+  {id:33,d:"20.06.",g:"F",h:"Niederlande",a:"Schweden"},
+  {id:34,d:"21.06.",g:"F",h:"Tunesien",a:"Japan"},
+  {id:35,d:"26.06.",g:"F",h:"Tunesien",a:"Niederlande"},
+  {id:36,d:"26.06.",g:"F",h:"Japan",a:"Schweden"},
+  {id:37,d:"15.06.",g:"G",h:"Belgien",a:"Ägypten"},
+  {id:38,d:"16.06.",g:"G",h:"Iran",a:"Neuseeland"},
+  {id:39,d:"21.06.",g:"G",h:"Belgien",a:"Iran"},
+  {id:40,d:"22.06.",g:"G",h:"Ägypten",a:"Neuseeland"},
+  {id:41,d:"27.06.",g:"G",h:"Ägypten",a:"Belgien"},
+  {id:42,d:"27.06.",g:"G",h:"Neuseeland",a:"Iran"},
+  {id:43,d:"15.06.",g:"H",h:"Spanien",a:"Uruguay"},
+  {id:44,d:"16.06.",g:"H",h:"Saudi-Arabien",a:"Kap Verde"},
+  {id:45,d:"21.06.",g:"H",h:"Spanien",a:"Saudi-Arabien"},
+  {id:46,d:"22.06.",g:"H",h:"Uruguay",a:"Kap Verde"},
+  {id:47,d:"27.06.",g:"H",h:"Saudi-Arabien",a:"Spanien"},
+  {id:48,d:"27.06.",g:"H",h:"Kap Verde",a:"Uruguay"},
+  {id:49,d:"15.06.",g:"I",h:"Frankreich",a:"Senegal"},
+  {id:50,d:"16.06.",g:"I",h:"Norwegen",a:"Irak"},
+  {id:51,d:"21.06.",g:"I",h:"Frankreich",a:"Norwegen"},
+  {id:52,d:"22.06.",g:"I",h:"Senegal",a:"Irak"},
+  {id:53,d:"27.06.",g:"I",h:"Irak",a:"Frankreich"},
+  {id:54,d:"27.06.",g:"I",h:"Norwegen",a:"Senegal"},
+  {id:55,d:"17.06.",g:"J",h:"Argentinien",a:"Algerien"},
+  {id:56,d:"17.06.",g:"J",h:"Österreich",a:"Jordanien"},
+  {id:57,d:"22.06.",g:"J",h:"Argentinien",a:"Österreich"},
+  {id:58,d:"23.06.",g:"J",h:"Jordanien",a:"Algerien"},
+  {id:59,d:"28.06.",g:"J",h:"Jordanien",a:"Argentinien"},
+  {id:60,d:"28.06.",g:"J",h:"Algerien",a:"Österreich"},
+  {id:61,d:"17.06.",g:"K",h:"Portugal",a:"DR Kongo"},
+  {id:62,d:"18.06.",g:"K",h:"Kolumbien",a:"Usbekistan"},
+  {id:63,d:"23.06.",g:"K",h:"Portugal",a:"Kolumbien"},
+  {id:64,d:"23.06.",g:"K",h:"Usbekistan",a:"DR Kongo"},
+  {id:65,d:"28.06.",g:"K",h:"DR Kongo",a:"Kolumbien"},
+  {id:66,d:"28.06.",g:"K",h:"Usbekistan",a:"Portugal"},
+  {id:67,d:"17.06.",g:"L",h:"England",a:"Kroatien"},
+  {id:68,d:"18.06.",g:"L",h:"Ghana",a:"Panama"},
+  {id:69,d:"23.06.",g:"L",h:"England",a:"Ghana"},
+  {id:70,d:"23.06.",g:"L",h:"Panama",a:"Kroatien"},
+  {id:71,d:"28.06.",g:"L",h:"Kroatien",a:"England"},
+  {id:72,d:"28.06.",g:"L",h:"Panama",a:"Ghana"},
+  {id:73,d:"29.06.",g:"S16",h:"Sieger A",a:"Bester 3."},
+  {id:74,d:"29.06.",g:"S16",h:"Sieger C",a:"Bester 3."},
+  {id:75,d:"30.06.",g:"S16",h:"Sieger E",a:"Bester 3."},
+  {id:76,d:"30.06.",g:"S16",h:"Sieger G",a:"Bester 3."},
+  {id:77,d:"01.07.",g:"S16",h:"Sieger I",a:"Bester 3."},
+  {id:78,d:"01.07.",g:"S16",h:"Sieger K",a:"Bester 3."},
+  {id:79,d:"02.07.",g:"S16",h:"2. Gruppe A",a:"2. Gruppe B"},
+  {id:80,d:"02.07.",g:"S16",h:"2. Gruppe C",a:"2. Gruppe D"},
+  {id:81,d:"03.07.",g:"S16",h:"2. Gruppe E",a:"2. Gruppe F"},
+  {id:82,d:"03.07.",g:"S16",h:"2. Gruppe G",a:"2. Gruppe H"},
+  {id:83,d:"04.07.",g:"S16",h:"Sieger B",a:"Bester 3."},
+  {id:84,d:"04.07.",g:"S16",h:"Sieger D",a:"Bester 3."},
+  {id:85,d:"05.07.",g:"S16",h:"Sieger F",a:"Bester 3."},
+  {id:86,d:"05.07.",g:"S16",h:"Sieger H",a:"Bester 3."},
+  {id:87,d:"06.07.",g:"S16",h:"Sieger J",a:"Bester 3."},
+  {id:88,d:"06.07.",g:"S16",h:"Sieger L",a:"2.Gr.I/J/K/L"},
+  {id:89,d:"08.07.",g:"AF",h:"Sieger S1",a:"Sieger S2"},
+  {id:90,d:"08.07.",g:"AF",h:"Sieger S3",a:"Sieger S4"},
+  {id:91,d:"09.07.",g:"AF",h:"Sieger S5",a:"Sieger S6"},
+  {id:92,d:"09.07.",g:"AF",h:"Sieger S7",a:"Sieger S8"},
+  {id:93,d:"10.07.",g:"AF",h:"Sieger S9",a:"Sieger S10"},
+  {id:94,d:"10.07.",g:"AF",h:"Sieger S11",a:"Sieger S12"},
+  {id:95,d:"11.07.",g:"AF",h:"Sieger S13",a:"Sieger S14"},
+  {id:96,d:"11.07.",g:"AF",h:"Sieger S15",a:"Sieger S16"},
+  {id:97,d:"13.07.",g:"VF",h:"Sieger AF1",a:"Sieger AF2"},
+  {id:98,d:"13.07.",g:"VF",h:"Sieger AF3",a:"Sieger AF4"},
+  {id:99,d:"14.07.",g:"VF",h:"Sieger AF5",a:"Sieger AF6"},
+  {id:100,d:"14.07.",g:"VF",h:"Sieger AF7",a:"Sieger AF8"},
+  {id:101,d:"17.07.",g:"HF",h:"Sieger VF1",a:"Sieger VF2"},
+  {id:102,d:"18.07.",g:"HF",h:"Sieger VF3",a:"Sieger VF4"},
+  {id:103,d:"19.07.",g:"P3",h:"Verlierer HF1",a:"Verlierer HF2"},
+  {id:104,d:"19.07.",g:"FIN",h:"Sieger HF1",a:"Sieger HF2"},
+];
+
+// ═══════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════
+let state = {
+  view: "tippen",
+  group: "E",
+  user: "Franziska",
+  isAdmin: false,
+  tips: {},      // { user: { gameId: {h,a} } } — localStorage per user
+  results: {},   // { gameId: {h,a} } — Firebase shared
+  koTeams: {},   // { gameId: {h,a} } — Firebase shared, admin editable
+  connected: false,
+};
+
+let saveTimers = {};
+
+// ═══════════════════════════════════════════════════════════
+//  SCORING
+// ═══════════════════════════════════════════════════════════
+function calcPts(tH, tA, rH, rA) {
+  if (tH===""||tA===""||rH===""||rA===undefined||rH===undefined||rA==="") return null;
+  const [th,ta,rh,ra] = [+tH,+tA,+rH,+rA];
+  if ([th,ta,rh,ra].some(isNaN)) return null;
+  if (th===rh && ta===ra) return 3;
+  const [td,rd] = [th-ta, rh-ra];
+  if (Math.sign(td)===Math.sign(rd) && td===rd) return 2;
+  if (Math.sign(td)===Math.sign(rd)) return 1;
+  return 0;
+}
+
+function buildLB() {
+  return PARTICIPANTS.map(u => {
+    let pts=0,p3=0,p2=0,p1=0,p0=0,tipped=0;
+    GAMES.forEach(g => {
+      const t = state.tips[u]?.[g.id];
+      if (t?.h===""||t?.h===undefined||t?.a===""||t?.a===undefined) return;
+      tipped++;
+      const r = state.results[g.id];
+      const p = calcPts(t.h, t.a, r?.h??"", r?.a??"");
+      if (p===null) return;
+      pts+=p;
+      if(p===3)p3++; else if(p===2)p2++; else if(p===1)p1++; else p0++;
+    });
+    return {u,pts,p3,p2,p1,p0,tipped};
+  }).sort((a,b) => b.pts-a.pts||b.p3-a.p3||b.p2-a.p2||b.p1-a.p1);
+}
+
+function getTeams(game) {
+  return {
+    h: state.koTeams[game.id]?.h || game.h,
+    a: state.koTeams[game.id]?.a || game.a,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  FIREBASE
+// ═══════════════════════════════════════════════════════════
+function initFirebase() {
+  // Listen to shared data (results, koTeams)
+  window._fbOn("results", val => {
+    state.results = val || {};
+    state.connected = true;
+    document.getElementById("syncTime").textContent =
+      "Zuletzt: " + new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+    render();
+  });
+  window._fbOn("koTeams", val => {
+    state.koTeams = val || {};
+    render();
+  });
+}
+
+function fbSaveResults() {
+  clearTimeout(saveTimers.results);
+  saveTimers.results = setTimeout(() => {
+    window._fbSet("results", state.results)
+      .then(() => toast("✓ Ergebnis gespeichert", false))
+      .catch(() => toast("⚠ Speichern fehlgeschlagen", true));
+  }, 600);
+}
+
+function fbSaveKO() {
+  clearTimeout(saveTimers.ko);
+  saveTimers.ko = setTimeout(() => {
+    window._fbSet("koTeams", state.koTeams)
+      .then(() => toast("✓ Team gespeichert", false))
+      .catch(() => toast("⚠ Speichern fehlgeschlagen", true));
+  }, 600);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LOCAL STORAGE (tips per user)
+// ═══════════════════════════════════════════════════════════
+function loadLocalTips() {
+  try {
+    const raw = localStorage.getItem("wm2026_tips");
+    if (raw) state.tips = JSON.parse(raw);
+  } catch {}
+}
+
+function saveLocalTips() {
+  clearTimeout(saveTimers.tips);
+  saveTimers.tips = setTimeout(() => {
+    try {
+      localStorage.setItem("wm2026_tips", JSON.stringify(state.tips));
+      toast("✓ Tipp gespeichert");
+    } catch {}
+  }, 600);
+}
+
+function loadLocalUser() {
+  try {
+    const u = localStorage.getItem("wm2026_user");
+    if (u && PARTICIPANTS.includes(u)) state.user = u;
+  } catch {}
+}
+
+// Firebase config is hardcoded — no setup needed
+
+// ═══════════════════════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════════════════════
+let toastTimer;
+function toast(msg, isGold=false) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = "show" + (isGold ? " gold" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.className = "", 2200);
+}
+
+function setView(v) {
+  state.view = v;
+  document.querySelectorAll(".nav-btn").forEach(b =>
+    b.classList.toggle("active", b.dataset.view === v));
+  render();
+}
+window.setView = setView;
+
+function setGroup(g) {
+  state.group = g;
+  render();
+}
+window.setGroup = setGroup;
+
+function setUser(u) {
+  state.user = u;
+  try { localStorage.setItem("wm2026_user", u); } catch {}
+  render();
+}
+window.setUser = setUser;
+
+// ═══════════════════════════════════════════════════════════
+//  EVENT HANDLERS (delegated)
+// ═══════════════════════════════════════════════════════════
+document.getElementById("main").addEventListener("input", e => {
+  const el = e.target;
+
+  // Tipp input
+  if (el.dataset.tipGame && el.dataset.tipSide) {
+    const gid = +el.dataset.tipGame;
+    const side = el.dataset.tipSide;
+    const val = el.value;
+    if (!state.tips[state.user]) state.tips[state.user] = {};
+    if (!state.tips[state.user][gid]) state.tips[state.user][gid] = {};
+    state.tips[state.user][gid][side] = val;
+    // Update card border live
+    const card = document.getElementById("gc-"+gid);
+    if (card) updateCardClass(card, gid);
+    saveLocalTips();
+  }
+
+  // Result input (admin)
+  if (el.dataset.resGame && el.dataset.resSide) {
+    const gid = +el.dataset.resGame;
+    const side = el.dataset.resSide;
+    if (!state.results[gid]) state.results[gid] = {};
+    state.results[gid][side] = el.value;
+    fbSaveResults();
+  }
+
+  // KO team name (admin)
+  if (el.dataset.koGame && el.dataset.koSide) {
+    const gid = +el.dataset.koGame;
+    const side = el.dataset.koSide;
+    if (!state.koTeams[gid]) state.koTeams[gid] = {};
+    state.koTeams[gid][side] = el.value;
+    fbSaveKO();
+  }
+});
+
+// Admin team name input in tips view (KO phase)
+document.getElementById("main").addEventListener("input", e => {}, {capture:false});
+
+function updateCardClass(card, gid) {
+  const game = GAMES.find(g => g.id === gid);
+  if (!game) return;
+  const t = state.tips[state.user]?.[gid];
+  const r = state.results[gid];
+  const tH = t?.h ?? "", tA = t?.a ?? "";
+  const hasTip = tH !== "" && tA !== "";
+  const pts = calcPts(tH, tA, r?.h ?? "", r?.a ?? "");
+  card.className = "gc";
+  if (pts===3) card.classList.add("p3");
+  else if (pts===2) card.classList.add("p2");
+  else if (pts===1) card.classList.add("p1");
+  else if (pts===0) card.classList.add("p0");
+  else if (hasTip) card.classList.add("tipped");
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RENDER FUNCTIONS
+// ═══════════════════════════════════════════════════════════
+function renderGroupTabs(includeKO=true) {
+  const keys = includeKO ? GRP_KEYS : GRP_KEYS.filter(k => !IS_KO(k));
+  return `<div class="gtabs">${keys.map(gk => {
+    const isGer = gk==="E";
+    const isKO = IS_KO(gk);
+    const active = state.group===gk ? " active" : "";
+    const cls = `gtab${active}${isGer?" ger":""}${isKO?" ko":""}`;
+    const lbl = gk==="E"?"E 🇩🇪":gk==="FIN"?"🏆":gk==="S16"?"S16":gk;
+    return `<button class="${cls}" onclick="setGroup('${gk}')">${lbl}</button>`;
+  }).join("")}</div>`;
+}
+
+function renderGameCard(game) {
+  const {h, a} = getTeams(game);
+  const t = state.tips[state.user]?.[game.id];
+  const r = state.results[game.id];
+  const tH = t?.h ?? "", tA = t?.a ?? "";
+  const hasTip = tH !== "" && tA !== "";
+  const pts = calcPts(tH, tA, r?.h??"", r?.a??"");
+  const hasRes = r?.h !== undefined && r?.h !== "";
+
+  let cls = "gc";
+  if (pts===3) cls+=" p3"; else if (pts===2) cls+=" p2";
+  else if (pts===1) cls+=" p1"; else if (pts===0) cls+=" p0";
+  else if (hasTip) cls+=" tipped";
+
+  const ptsHTML = pts !== null
+    ? `<span class="pts-chip p${pts}">${pts}</span>` : "";
+
+  const resHTML = hasRes
+    ? `<div class="res-row"><span>Erg:</span><span class="res-score">${r.h}:${r.a}</span>${ptsHTML}</div>`
+    : `<div class="res-row" style="opacity:.4;font-size:9px">kein Ergebnis</div>`;
+
+  return `
+  <div class="${cls}" id="gc-${game.id}">
+    <div class="gc-body">
+      <div class="team" style="align-items:flex-end">
+        <span class="t-flag">${fl(h)}</span>
+        <span class="t-name${h==="Deutschland"?" ger":""}">${h}</span>
+      </div>
+      <div class="score-mid">
+        <span class="score-lbl">Tipp</span>
+        <div class="score-row">
+          <input type="number" min="0" max="99"
+            class="si${tH!==""?" filled":""}"
+            value="${tH}" placeholder="–"
+            data-tip-game="${game.id}" data-tip-side="h">
+          <span class="score-sep">:</span>
+          <input type="number" min="0" max="99"
+            class="si${tA!==""?" filled":""}"
+            value="${tA}" placeholder="–"
+            data-tip-game="${game.id}" data-tip-side="a">
+        </div>
+        ${resHTML}
+      </div>
+      <div class="team" style="align-items:flex-start">
+        <span class="t-flag">${fl(a)}</span>
+        <span class="t-name${a==="Deutschland"?" ger":""}">${a}</span>
+      </div>
+    </div>
+    <div class="gc-date"><span>📅 ${game.d}</span><span style="opacity:.4">#${game.id}</span></div>
+  </div>`;
+}
+
+function renderTippen() {
+  const games = GAMES.filter(g => g.g === state.group);
+  const isKO = IS_KO(state.group);
+  const tipped = isKO ? 0 : games.filter(g => {
+    const t = state.tips[state.user]?.[g.id];
+    return t?.h!==""&&t?.h!==undefined&&t?.a!==""&&t?.a!==undefined;
+  }).length;
+
+  const progress = !isKO ? `
+    <div class="prog-wrap">
+      <div class="prog-info">
+        <span>${GROUP_LABELS[state.group]}</span>
+        <span>${tipped}/${games.length} getippt</span>
+      </div>
+      <div class="pbar"><div class="pbar-fill" style="width:${games.length?tipped/games.length*100:0}%"></div></div>
+    </div>` : `<div style="font-family:'Barlow Condensed',sans-serif;font-size:20px;font-weight:800;margin-bottom:14px">${GROUP_LABELS[state.group]}</div>`;
+
+  return renderGroupTabs() + progress + games.map(renderGameCard).join("");
+}
+
+function renderRangliste() {
+  const lb = buildLB();
+  const medals = ["🥇","🥈","🥉"];
+  const lbHTML = lb.map((e, i) => `
+    <div class="lb-card${e.u===state.user?" me":""}">
+      <div class="lb-rank${i===0?" r1":i===1?" r2":i===2?" r3":""}">${i+1}</div>
+      <div class="lb-info">
+        <div class="lb-name">${e.u}${e.u===state.user?" 👤":""}</div>
+        <div class="lb-chips">
+          <span class="chip cg">🥇 ${e.p3}×</span>
+          <span class="chip cs">🥈 ${e.p2}×</span>
+          <span class="chip cb">🥉 ${e.p1}×</span>
+          ${e.p0>0?`<span class="chip cr">❌ ${e.p0}×</span>`:""}
+          <span class="chip ct">✏️ ${e.tipped}</span>
+        </div>
+      </div>
+      <div class="lb-pts">
+        <div class="lb-pts-n">${e.pts}</div>
+        <div class="lb-pts-l">Punkte</div>
+      </div>
+    </div>`).join("");
+
+  return `
+    <div class="sec" style="margin-bottom:12px">🏆 Aktuelle Rangliste</div>
+    <div class="lb-list">${lbHTML}</div>
+    <div style="margin-top:20px">
+      <div class="sec">📋 Spielregeln</div>
+      <div class="rules-card">
+        ${[
+          ["🥇","3 Punkte","Exaktes Ergebnis (z.B. 2:1 = 2:1)"],
+          ["🥈","2 Punkte","Richtige Tendenz + gleiche Tordifferenz"],
+          ["🥉","1 Punkt","Nur die richtige Tendenz (S/U/N)"],
+          ["❌","0 Punkte","Falsche Tendenz oder kein Tipp"],
+          ["⚖️","Gleichstand","1. Anzahl 3-Pkt · 2. Anzahl 2-Pkt · 3. Anzahl 1-Pkt"],
+          ["📅","Deadline","Tipps müssen vor Anpfiff eingetragen sein"],
+        ].map(([i,l,d]) => `
+          <div class="rule-row">
+            <span class="rule-icon">${i}</span>
+            <div><div class="rule-lbl">${l}</div><div class="rule-desc">${d}</div></div>
+          </div>`).join("")}
+      </div>
+    </div>`;
+}
+
+function renderAlle() {
+  const groupKeys = GRP_KEYS.filter(k => !IS_KO(k));
+  let html = `<div class="sec" style="margin-bottom:12px">👁 Alle Tipps im Vergleich</div>`;
+
+  for (const gk of groupKeys) {
+    const games = GAMES.filter(g => g.g === gk);
+    const anyTip = games.some(g => PARTICIPANTS.some(p => {
+      const t = state.tips[p]?.[g.id];
+      return t?.h!==undefined&&t?.h!=="";
+    }));
+    if (!anyTip) continue;
+
+    html += `<div class="sec">${GROUP_LABELS[gk]}</div>`;
+    for (const game of games) {
+      const hasTips = PARTICIPANTS.some(p => {
+        const t = state.tips[p]?.[game.id];
+        return t?.h!==undefined&&t?.h!=="";
+      });
+      if (!hasTips) continue;
+      const {h, a} = getTeams(game);
+      const r = state.results[game.id];
+      const hasRes = r?.h!==undefined&&r?.h!=="";
+      html += `
+        <div class="ag">
+          <div class="ag-hdr">
+            <span class="ag-match">${fl(h)} ${h} – ${a} ${fl(a)}</span>
+            ${hasRes
+              ? `<span class="ag-res">${r.h}:${r.a}</span>`
+              : `<span style="font-size:10px;color:var(--muted)">${game.d}</span>`}
+          </div>
+          <div class="ag-grid">
+            ${PARTICIPANTS.map(p => {
+              const t = state.tips[p]?.[game.id];
+              const has = t?.h!==undefined&&t?.h!=="";
+              const pts = has ? calcPts(t.h,t.a,r?.h??"",r?.a??"") : null;
+              return `
+                <div class="tc">
+                  <div class="tc-name">${p}</div>
+                  <div class="tc-score${!has?" tcn":""}">${has?`${t.h}:${t.a}`:"—"}</div>
+                  ${pts!==null?`<div class="tc-pts tc${pts}">${pts} Pkt</div>`:""}
+                </div>`;
+            }).join("")}
+          </div>
+        </div>`;
+    }
+  }
+  return html;
+}
+
+function renderAdmin() {
+  if (!state.isAdmin) return `
+    <div style="text-align:center;padding:60px 20px">
+      <div style="font-size:44px;margin-bottom:14px">🔒</div>
+      <div style="font-size:16px;font-weight:600;margin-bottom:6px">Admin-Bereich</div>
+      <div style="font-size:12px;color:var(--muted2);margin-bottom:22px">Nur für den Spielleiter</div>
+      <button style="background:var(--gold);color:var(--gold2);border:none;border-radius:10px;padding:12px 28px;font-size:14px;font-weight:700;cursor:pointer"
+        onclick="showPin()">Mit PIN anmelden</button>
+    </div>`;
+
+  const games = GAMES.filter(g => g.g === state.group);
+  const isKO = IS_KO(state.group);
+
+  const gamesHTML = games.map(game => {
+    const r = state.results[game.id] || {};
+    const ko = state.koTeams[game.id] || {};
+    const h = ko.h || game.h;
+    const a = ko.a || game.a;
+
+    const koInputs = isKO ? `
+      <div class="adm-team-row">
+        <input class="adm-team-input" value="${h}" placeholder="${game.h}"
+          data-ko-game="${game.id}" data-ko-side="h">
+        <span style="color:var(--muted);font-size:11px;align-self:center;flex-shrink:0">vs</span>
+        <input class="adm-team-input" value="${a}" placeholder="${game.a}"
+          data-ko-game="${game.id}" data-ko-side="a">
+      </div>` : "";
+
+    return `
+      <div class="adm-game">
+        ${koInputs}
+        <div class="adm-score-row">
+          <div class="adm-team">${fl(h)} ${h}</div>
+          <div class="adm-inputs">
+            <input type="number" min="0" max="99"
+              class="ai${r.h!==undefined&&r.h!==""?" filled":""}"
+              value="${r.h??""}" placeholder="–"
+              data-res-game="${game.id}" data-res-side="h">
+            <span class="adm-sep">:</span>
+            <input type="number" min="0" max="99"
+              class="ai${r.a!==undefined&&r.a!==""?" filled":""}"
+              value="${r.a??""}" placeholder="–"
+              data-res-game="${game.id}" data-res-side="a">
+          </div>
+          <div class="adm-team">${fl(a)} ${a}</div>
+        </div>
+      </div>`;
+  }).join("");
+
+  return `
+    ${renderGroupTabs(true)}
+    <div class="admin-wrap">
+      <div class="admin-title">⚙️ ${GROUP_LABELS[state.group]}</div>
+      <div class="admin-sub">${isKO ? "Teamnamen bearbeiten + Ergebnisse eintragen" : "Spielergebnisse eintragen"}</div>
+      ${gamesHTML}
+    </div>
+    <div class="admin-note">
+      ⚡ Ergebnisse werden sofort für alle Teilnehmerinnen gespeichert und die Rangliste aktualisiert sich automatisch.
+    </div>`;
+}
+
+function renderInfo() {
+  const groupGrid = Object.entries(GROUPS_DATA).map(([gk, teams]) => `
+    <div class="group-tile">
+      <div class="group-tile-hdr${gk==="E"?" ger":""}">GRUPPE ${gk}${gk==="E"?" 🇩🇪":""}</div>
+      ${teams.map(t => `
+        <div class="group-team${t==="Deutschland"?" me":""}">
+          <span>${fl(t)}</span><span>${t}</span>
+        </div>`).join("")}
+    </div>`).join("");
+
+  return `
+    <div class="sec" style="margin-bottom:10px">📅 Turnierinfos</div>
+    <div class="info-card">
+      ${[
+        ["Eröffnung","11. Juni 2026"],
+        ["Finale","19. Juli 2026"],
+        ["Gastgeber","USA · Kanada · Mexiko"],
+        ["Teams","48 Mannschaften"],
+        ["Gruppen","12 Gruppen (A–L)"],
+        ["Spiele gesamt","104 Partien"],
+        ["DFB-Gruppe","E: Deutschland, Curaçao, Elfenbeinküste, Ecuador"],
+        ["TV (DE)","ARD/ZDF + MagentaTV"],
+      ].map(([k,v]) => `
+        <div class="info-row"><span class="info-k">${k}</span><span class="info-v">${v}</span></div>`
+      ).join("")}
+    </div>
+    <div class="sec" style="margin-bottom:10px">⚽ Alle Gruppen</div>
+    <div class="group-grid">${groupGrid}</div>`;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  MAIN RENDER
+// ═══════════════════════════════════════════════════════════
+function render() {
+  const main = document.getElementById("main");
+  const views = {tippen:renderTippen,rangliste:renderRangliste,alle:renderAlle,admin:renderAdmin,info:renderInfo};
+  main.innerHTML = (views[state.view] || renderTippen)();
+
+  // Update user select
+  const sel = document.getElementById("userSelect");
+  if (sel) {
+    sel.innerHTML = PARTICIPANTS.map(p => `<option${p===state.user?" selected":""}>${p}</option>`).join("");
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PIN / ADMIN
+// ═══════════════════════════════════════════════════════════
+function showPin() {
+  document.getElementById("pinOverlay").classList.add("show");
+  document.getElementById("pinInput").value = "";
+  document.getElementById("pinErr").style.display = "none";
+  setTimeout(() => document.getElementById("pinInput").focus(), 100);
+}
+window.showPin = showPin;
+
+function hidePin() {
+  document.getElementById("pinOverlay").classList.remove("show");
+}
+
+document.getElementById("adminBtn").onclick = showPin;
+document.getElementById("adminBadge").onclick = () => {
+  state.isAdmin = false;
+  document.getElementById("adminBtn").style.display = "";
+  document.getElementById("adminBadge").style.display = "none";
+  toast("Admin-Modus beendet");
+  render();
+};
+document.getElementById("pinCancel").onclick = hidePin;
+document.getElementById("pinBtn").onclick = () => {
+  const pin = document.getElementById("pinInput").value;
+  if (pin === ADMIN_PIN) {
+    state.isAdmin = true;
+    hidePin();
+    document.getElementById("adminBtn").style.display = "none";
+    document.getElementById("adminBadge").style.display = "flex";
+    toast("✓ Admin-Modus aktiv", true);
+    if (state.view !== "admin") setView("admin");
+    else render();
+  } else {
+    document.getElementById("pinErr").style.display = "block";
+    document.getElementById("pinInput").value = "";
+  }
+};
+document.getElementById("pinInput").onkeydown = e => {
+  if (e.key === "Enter") document.getElementById("pinBtn").click();
+};
+
+// User select
+document.getElementById("userSelect").onchange = e => setUser(e.target.value);
+
+// ═══════════════════════════════════════════════════════════
+//  BOOT
+// ═══════════════════════════════════════════════════════════
+loadLocalUser();
+loadLocalTips();
+render();
+
+// Firebase compat SDK sets _firebaseReady synchronously
+initFirebase();
+</script>
+</body>
+</html>
